@@ -3,7 +3,8 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: '0 22 * * *'
+    # 20:00 KST (11:00 UTC)
+    - cron: '0 11 * * *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,16 +26,17 @@ jobs:
           node-version: '22'
       - name: Refresh market data
         run: node update-data.mjs
-      - name: Send scheduled Telegram
-        if: github.event_name == 'schedule'
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_SCANNER_CHAT_ID: '@Industrynewsfast'
-        run: |
-          if [ -n "$TELEGRAM_BOT_TOKEN" ]; then node send-telegram.mjs; fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .
       - id: deployment
         uses: actions/deploy-pages@v4
+      - name: Send scheduled Telegram
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_SCANNER_CHAT_ID: '@Industrynewsfast'
+        run: |
+          if [ -n "$TELEGRAM_BOT_TOKEN" ]; then node send-telegram.mjs; fi

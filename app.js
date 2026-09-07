@@ -53,7 +53,7 @@ document.addEventListener('mousemove',e=>{if($('chartTooltip').classList.contain
 document.addEventListener('mouseout',e=>{const el=e.target.closest?.('.chart-hover');if(!el||el.contains(e.relatedTarget))return;clearTimeout(hoverTimer);hoverController?.abort();$('chartTooltip').classList.remove('show');$('chartTooltip').setAttribute('aria-hidden','true')});
 
 async function refresh() {
-  if(hosted){alert('웹 버전은 매일 오전 7시에 자동 갱신됩니다.');return}
+  if(hosted){alert('웹 버전은 매일 오후 8시에 자동 갱신됩니다.');return}
   const btn=$('refresh'); btn.disabled=true; btn.textContent='갱신 시작 중…';
   try { const r=await fetch('/api/refresh',{method:'POST'}); if(!r.ok&&r.status!==409) throw new Error(); poll(); }
   catch { btn.disabled=false; btn.textContent='↻ 오늘 데이터 갱신'; alert('갱신을 시작하지 못했습니다.'); }
