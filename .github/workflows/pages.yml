@@ -24,6 +24,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Verify quote-date logic
+        run: npm test
       - name: Refresh market data
         run: node update-data.mjs
       - uses: actions/configure-pages@v5

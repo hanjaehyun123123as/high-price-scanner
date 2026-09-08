@@ -5,6 +5,7 @@
   "scripts": {
     "start": "node server.mjs",
     "update": "node update-data.mjs",
+    "test": "node --test",
     "tunnel": "powershell -ExecutionPolicy Bypass -File .\\FREE_TUNNEL_START.ps1"
   }
 }

@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { dominantMarketDate, reconcileDailyQuote, toNumber } from './scanner-utils.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(ROOT, 'data');
@@ -13,7 +14,7 @@ const args = new Map(process.argv.slice(2).map(x => x.replace(/^--/, '').split('
 const collectionMinCap = Number(args.get('min-cap') || 0) * 100_000_000; // 억원 → 원
 const collectionMinVolume = Number(args.get('min-volume') || 0);
 
-const n = value => Number(String(value ?? '').replace(/[^0-9.-]/g, '')) || 0;
+const n = toNumber;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 async function json(url, retries = 3) {
@@ -68,21 +69,14 @@ async function add52Week(stock) {
   ]);
   const map = Object.fromEntries((info.totalInfos || []).map(x => [x.code, n(x.value)]));
   const high52 = map.highPriceOf52Weeks || 0;
-  const currentDate = String(stock.tradedAt || '').slice(0, 10);
-  const previous = (prices || []).find(p => p.localTradedAt < currentDate) || prices?.[1];
+  // 종목 목록 API의 가격/시각은 간혹 이전 값이 남는다. 종목별 일봉의 최신 종가를
+  // 현재가로 사용해 "파일 생성일만 오늘이고 가격은 과거"인 상태를 막는다.
+  const quote = reconcileDailyQuote(stock, prices);
   return {
-    ...stock,
-    todayVolume: stock.volume,
-    volume: n(previous?.accumulatedTradingVolume),
-    volumeDate: previous?.localTradedAt || null,
-    daily: (prices || []).slice(0, 30).map(p => ({
-      date: p.localTradedAt,
-      open: n(p.openPrice), high: n(p.highPrice), low: n(p.lowPrice), close: n(p.closePrice),
-      volume: n(p.accumulatedTradingVolume)
-    })),
+    ...quote,
     high52,
     low52: map.lowPriceOf52Weeks || 0,
-    distanceFromHigh: high52 ? ((stock.price / high52) - 1) * 100 : null,
+    distanceFromHigh: high52 ? ((quote.price / high52) - 1) * 100 : null,
     per: map.per || null,
     pbr: map.pbr || null
   };
@@ -122,10 +116,14 @@ async function main() {
   });
 
   const stocks = detailed.filter(s => !s.error && s.high52);
+  const { marketDate, marketDateStockCount } = dominantMarketDate(stocks);
+  if (!marketDate) throw new Error('종목별 실제 시세일을 확인할 수 없어 배포를 중단했습니다.');
   const payload = {
     updatedAt: new Date().toISOString(),
+    marketDate,
+    marketDateStockCount,
     source: 'NAVER Finance',
-    sourceNotice: '비공식 공개 시세를 이용하며 거래량은 키움 조건과 같이 1봉전(전 거래일) 기준입니다.',
+    sourceNotice: '종목별 최신 일봉 종가를 현재가로 사용하며 거래량은 키움 조건과 같이 1봉전(전 거래일) 기준입니다.',
     defaults: { minCapEok: 2000, minVolume: 150_000, maxDistancePercent: 20 },
     totalMarketStocks: listedStocks.length,
     candidateCount: candidates.length,

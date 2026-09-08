@@ -24,8 +24,13 @@ async function load() {
     const res = await fetch((hosted ? './data/stocks.json' : '/api/stocks') + '?t=' + Date.now());
     if (!res.ok) throw new Error();
     const data = await res.json(); all = data.stocks || [];
-    const d = new Date(data.updatedAt); $('dataDate').textContent = d.toLocaleDateString('ko-KR');
-    $('statusText').textContent = `${fmt(data.totalMarketStocks)}개 종목 기준`;
+    const fallbackMarketDate = all.map(s => String(s.tradedAt || '').slice(0, 10)).filter(Boolean).sort().at(-1);
+    const marketDate = data.marketDate || fallbackMarketDate;
+    $('dataDate').textContent = marketDate ? `시세일 ${marketDate.replaceAll('-', '.')}` : '시세일 확인 불가';
+    const generated = data.updatedAt ? new Date(data.updatedAt).toLocaleString('ko-KR', {
+      timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'
+    }) : '확인 불가';
+    $('statusText').textContent = `${fmt(data.totalMarketStocks)}개 종목 · 파일 생성 ${generated}`;
     apply();
   } catch { apply(); }
 }
