@@ -4,7 +4,7 @@ on:
     branches: [main]
   schedule:
     # 20:00 KST (11:00 UTC)
-    - cron: '0 11 * * *'
+    - cron: '0 11 * * 0-6'
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,6 +16,9 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    outputs:
+      market_date: ${{ steps.coverage.outputs.market_date }}
+      stock_count: ${{ steps.coverage.outputs.stock_count }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -28,6 +31,10 @@ jobs:
         run: npm test
       - name: Refresh market data
         run: node update-data.mjs
+      - name: Read market coverage
+        id: coverage
+        run: |
+          jq -r '"market_date=\(.marketDate)","stock_count=\(.stocks | length)"' data/stocks.json >> "$GITHUB_OUTPUT"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -42,3 +49,34 @@ jobs:
           TELEGRAM_SCANNER_CHAT_ID: '@Industrynewsfast'
         run: |
           if [ -n "$TELEGRAM_BOT_TOKEN" ]; then node send-telegram.mjs; fi
+
+  record-monthly-data:
+    needs: deploy
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Record the first successful market snapshot of each month
+        env:
+          MARKET_DATE: ${{ needs.deploy.outputs.market_date }}
+          STOCK_COUNT: ${{ needs.deploy.outputs.stock_count }}
+        run: |
+          set -euo pipefail
+          test "$MARKET_DATE" != ""
+          test "$STOCK_COUNT" -gt 0
+          summary=data/monthly-coverage.csv
+          month="${MARKET_DATE:0:7}"
+          if [ ! -f "$summary" ]; then
+            echo 'market_date,stock_count' > "$summary"
+          fi
+          if grep -q "^$month-" "$summary"; then exit 0; fi
+          echo "$MARKET_DATE,$STOCK_COUNT" >> "$summary"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- "$summary"
+          git commit -m "Record scanner market coverage for $month"
+          git push origin HEAD:main
