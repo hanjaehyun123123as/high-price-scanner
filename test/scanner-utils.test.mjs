@@ -2,23 +2,55 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { dominantMarketDate, recentHighs, reconcileDailyQuote, tradingDate } from '../scanner-utils.mjs';
 
-test('20주와 30주는 이번 주를 포함하고 각 시작 월요일부터 장중 고가를 집계한다', () => {
+test('각 기간의 시작 월요일부터 전고점을 집계하고 기간 밖의 봉은 제외한다', () => {
   const daily = [
+    { date: '20260102', high: 9500 },
+    { date: '20260105', high: 8000 },
     { date: '20260605', high: 6500 },
     { date: '20260608', high: 4500 },
     { date: '20260814', high: 3600 },
     { date: '20260817', high: 3100 },
     { date: '20261230', high: 3050, close: 3000 },
-    { date: '20261231', high: 7000 }
+    { date: '20261231', high: 9900 }
   ];
-  assert.deepEqual(recentHighs(daily, '2026-12-30'), { high20: 3100, high30: 4500 });
+  assert.deepEqual(recentHighs(daily, '2026-12-30'), {
+    high20: 3100, high30: 4500, priorHigh20: 3100, priorHigh30: 4500, priorHigh52: 8000, sessionHigh: 3050
+  });
 });
 
-test('상장 이후 데이터만 사용하고 시세 당일 고가가 누락되면 대체하지 않는다', () => {
-  const daily = [{ date: '20261230', high: 500 }];
-  assert.deepEqual(recentHighs(daily, '20261230'), { high20: 500, high30: 500 });
+test('월요일 장중에 전고점에 닿거나 돌파해도 비교 기준은 직전 거래일까지의 고가다', () => {
+  for (const sessionHigh of [1000, 1050]) {
+    const daily = [
+      { date: '20260814', high: 1100 }, // 20주 구간에서 제외되는 금요일
+      { date: '20261224', high: 1000 },
+      { date: '20261228', high: sessionHigh, close: 980 }
+    ];
+    assert.deepEqual(recentHighs(daily, '20261228'), {
+      high20: sessionHigh, high30: 1100, priorHigh20: 1000, priorHigh30: 1100,
+      priorHigh52: 1100, sessionHigh
+    });
+  }
+});
+
+test('상장 첫날에는 당일 고가만 있고 비교할 전고점은 없다', () => {
+  assert.deepEqual(recentHighs([{ date: '20261230', high: 500 }], '20261230'), {
+    high20: 500, high30: 500, priorHigh20: null, priorHigh30: null, priorHigh52: null, sessionHigh: 500
+  });
+});
+
+test('유효하지 않은 과거 고가는 제외하고 당일 고가가 없으면 미판정한다', () => {
+  const daily = [
+    { date: '20261228', high: 450 },
+    { date: '20261229', high: Infinity },
+    { date: '20261230', high: 500 }
+  ];
+  assert.deepEqual(recentHighs(daily, '20261230'), {
+    high20: 500, high30: 500, priorHigh20: 450, priorHigh30: 450, priorHigh52: 450, sessionHigh: 500
+  });
   assert.equal(recentHighs(daily, '20261231'), null);
-  assert.equal(recentHighs([...daily, { date: '20261231', high: 0 }], '20261231'), null);
+  for (const invalidHigh of [0, -1, NaN, Infinity]) {
+    assert.equal(recentHighs([...daily, { date: '20261231', high: invalidHigh, close: 520 }], '20261231'), null);
+  }
 });
 
 test('날짜 문자열에서 실제 거래일만 정규화한다', () => {

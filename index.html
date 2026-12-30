@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>신고가 레이더</title><link rel="stylesheet" href="style.css?v=periods"><link rel="stylesheet" href="chart.css"></head>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>신고가 레이더</title><link rel="stylesheet" href="style.css?v=breakout"><link rel="stylesheet" href="chart.css"></head>
 <body>
   <header><div><p class="eyebrow">KOREA MARKET SCANNER</p><h1>신고가 <span>레이더</span></h1><p class="subtitle">20주·30주·52주 최고가에 가까운 종목을 찾습니다.</p></div><button id="refresh" class="primary">↻ 오늘 데이터 갱신</button></header>
   <main>
@@ -12,6 +12,10 @@
     <section class="panel filters">
       <div class="panel-title">
         <div><p class="eyebrow">SCREENING RULES</p><h2>검색 조건</h2></div>
+        <div class="period-options mode-options" role="radiogroup" aria-label="검색 방식">
+          <label><input type="radio" name="mode" value="high" checked><span>최고가 대비</span></label>
+          <label><input type="radio" name="mode" value="breakout" id="breakout"><span>돌파 직전</span></label>
+        </div>
         <div class="period-options" role="radiogroup" aria-label="신고가 기준 기간">
           <label><input type="radio" name="weeks" value="20"><span>20주</span></label>
           <label><input type="radio" name="weeks" value="30"><span>30주</span></label>
@@ -20,7 +24,13 @@
         <button id="reset" class="ghost">초기화</button>
       </div>
       <div class="filter-grid">
-        <label><span id="highLabel">52주 최고가 대비</span> <b id="distanceLabel">-20% 이상</b><input id="distance" type="range" min="0" max="40" value="20"><span class="range-label"><i>0% (신고가)</i><i>-40%</i></span></label>
+        <label id="highFilter"><span id="highLabel">52주 최고가 대비</span> <b id="distanceLabel">-20% 이상</b><input id="distance" type="range" min="0" max="40" value="20"><span class="range-label"><i>0% (신고가)</i><i>-40%</i></span></label>
+        <label id="breakoutFilter" hidden>
+          <span id="breakoutLabel">52주 전고점 대비</span>
+          <b id="breakoutRange">0% 미만 ~ -5%</b>
+          <input id="breakoutDistance" type="range" min="0.1" max="40" step="0.1" value="5" aria-labelledby="breakoutLabel" aria-describedby="coverage">
+          <span class="range-label"><i>-0.1% (초근접)</i><i>-40%</i></span>
+        </label>
         <label>최소 시가총액 <b><input id="cap" type="number" value="2000" min="0"> 억원</b></label>
         <label>1봉전 최소 거래량 <b><input id="volume" type="number" value="150000" min="0" step="10000"> 주</b></label>
         <label>시장 <b><select id="market"><option value="ALL">전체 시장</option><option>KOSPI</option><option>KOSDAQ</option></select></b></label>
@@ -29,11 +39,11 @@
     </section>
     <section class="panel results">
       <div class="panel-title"><div><p class="eyebrow">MATCHED STOCKS</p><h2>검색 결과 <span id="resultBadge">0</span></h2></div><div class="actions"><input id="search" placeholder="종목명 · 코드 검색"><button id="csv" class="ghost">CSV 저장</button></div></div>
-      <div class="table-wrap"><table><thead><tr><th data-sort="name">종목</th><th data-sort="price">현재가</th><th data-sort="changeRate">등락률</th><th id="highHeader" data-sort="periodHigh">52주 최고가</th><th data-sort="distanceFromHigh">고점 대비</th><th data-sort="volume">1봉전 거래량</th><th data-sort="marketCap">시가총액</th><th>최근 일봉</th></tr></thead><tbody id="rows"></tbody></table></div>
+      <div class="table-wrap"><table><thead><tr><th data-sort="name">종목</th><th data-sort="price">현재가</th><th data-sort="changeRate">등락률</th><th id="sessionHeader" data-sort="sessionHigh" hidden>당일 고가</th><th id="highHeader" data-sort="periodHigh">52주 최고가</th><th id="distanceHeader" data-sort="distanceFromHigh">고점 대비</th><th data-sort="volume">1봉전 거래량</th><th data-sort="marketCap">시가총액</th><th>최근 일봉</th></tr></thead><tbody id="rows"></tbody></table></div>
       <div id="empty" class="empty">데이터를 갱신하면 조건에 맞는 종목이 여기에 나타납니다.</div>
     </section>
     <p class="notice">※ 본 도구는 정보 제공용이며 투자 권유가 아닙니다. 실제 주문 전 증권사 시세를 확인하세요.</p>
   </main>
   <div id="chartTooltip" class="chart-tooltip" role="dialog" aria-hidden="true"><div class="chart-tooltip-head"><strong id="chartTitle">300봉 일봉</strong><span id="chartPeriod"></span></div><div id="chartLarge" class="chart-large-loading">불러오는 중…</div></div>
-  <script src="app.js?v=periods"></script>
+  <script src="app.js?v=breakout"></script>
 </body></html>

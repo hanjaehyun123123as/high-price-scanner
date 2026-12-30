@@ -15,17 +15,30 @@ export function recentHighs(daily, asOf) {
     .toISOString().slice(0, 10);
   const start20 = start(20);
   const start30 = start(30);
-  let high20 = 0;
-  let high30 = 0;
-  let hasQuoteDay = false;
+  const start52 = start(52);
+  let priorHigh20 = 0, priorHigh30 = 0, priorHigh52 = 0;
+  let sessionHigh = 0;
   for (const bar of daily) {
     const date = tradingDate(bar.date);
-    if (date < start30 || date > end || !Number.isFinite(bar.high) || bar.high <= 0) continue;
-    if (date === end) hasQuoteDay = true;
-    if (date >= start20) high20 = Math.max(high20, bar.high);
-    high30 = Math.max(high30, bar.high);
+    if (date < start52 || date > end || !Number.isFinite(bar.high) || bar.high <= 0) continue;
+    // Keep today's intraday peak separate, even when the close fell back below resistance.
+    if (date === end) {
+      sessionHigh = Math.max(sessionHigh, bar.high);
+      continue;
+    }
+    if (date >= start20) priorHigh20 = Math.max(priorHigh20, bar.high);
+    if (date >= start30) priorHigh30 = Math.max(priorHigh30, bar.high);
+    priorHigh52 = Math.max(priorHigh52, bar.high);
   }
-  return hasQuoteDay ? { high20, high30 } : null;
+  if (!sessionHigh) return null;
+  return {
+    high20: Math.max(priorHigh20, sessionHigh),
+    high30: Math.max(priorHigh30, sessionHigh),
+    priorHigh20: priorHigh20 || null,
+    priorHigh30: priorHigh30 || null,
+    priorHigh52: priorHigh52 || null,
+    sessionHigh
+  };
 }
 
 export function reconcileDailyQuote(stock, prices) {
