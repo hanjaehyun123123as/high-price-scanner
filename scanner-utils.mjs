@@ -5,6 +5,29 @@ export function tradingDate(value) {
   return match ? `${match[1]}-${match[2]}-${match[3]}` : '';
 }
 
+export function recentHighs(daily, asOf) {
+  const end = tradingDate(asOf);
+  const monday = new Date(end);
+  if (!end || !Number.isFinite(monday.getTime())) return null;
+  // Include the current trading week, regardless of weekends and holidays.
+  monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
+  const start = weeks => new Date(monday.getTime() - (weeks - 1) * 7 * 86400000)
+    .toISOString().slice(0, 10);
+  const start20 = start(20);
+  const start30 = start(30);
+  let high20 = 0;
+  let high30 = 0;
+  let hasQuoteDay = false;
+  for (const bar of daily) {
+    const date = tradingDate(bar.date);
+    if (date < start30 || date > end || !Number.isFinite(bar.high) || bar.high <= 0) continue;
+    if (date === end) hasQuoteDay = true;
+    if (date >= start20) high20 = Math.max(high20, bar.high);
+    high30 = Math.max(high30, bar.high);
+  }
+  return hasQuoteDay ? { high20, high30 } : null;
+}
+
 export function reconcileDailyQuote(stock, prices) {
   const rows = (Array.isArray(prices) ? prices : [])
     .map((price, index) => ({ ...price, _date: tradingDate(price.localTradedAt), _index: index }))

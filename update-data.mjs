@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { dominantMarketDate, reconcileDailyQuote, toNumber } from './scanner-utils.mjs';
+import { dominantMarketDate, recentHighs, reconcileDailyQuote, toNumber, tradingDate } from './scanner-utils.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(ROOT, 'data');
@@ -82,6 +82,35 @@ async function add52Week(stock) {
   };
 }
 
+async function loadHistory(stock) {
+  const url = `https://fchart.stock.naver.com/sise.nhn?symbol=${encodeURIComponent(stock.code)}&timeframe=day&count=300&requestType=0`;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const response = await fetch(url, {
+        headers: { 'User-Agent': UA, Referer: 'https://finance.naver.com/' },
+        signal: AbortSignal.timeout(15000)
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const xml = await response.text();
+      const daily = Array.from(xml.matchAll(/<item data="([^"]+)"/g), match => {
+        const [date, open, high, low, close, volume] = match[1].split('|').map(Number);
+        return { date: String(date), open, high, low, close, volume };
+      });
+      const asOf = tradingDate(stock.tradedAt);
+      const bars = daily.filter(bar => tradingDate(bar.date) <= asOf);
+      const last = bars.at(-1);
+      if (!last || tradingDate(last.date) !== asOf) throw new Error('시세일과 차트 날짜 불일치');
+      // The two feeds can be sampled at different times during a trading session.
+      last.high = Math.max(last.high, stock.daily[0]?.high || 0);
+      if (last.high > 0) last.high = Math.max(last.high, stock.price);
+      return bars;
+    } catch (error) {
+      if (attempt === 3) throw error;
+      await sleep(400 * attempt);
+    }
+  }
+}
+
 async function pooled(items, worker, concurrency = 10) {
   const results = new Array(items.length);
   let cursor = 0;
@@ -118,6 +147,26 @@ async function main() {
   const stocks = detailed.filter(s => !s.error && s.high52);
   const { marketDate, marketDateStockCount } = dominantMarketDate(stocks);
   if (!marketDate) throw new Error('종목별 실제 시세일을 확인할 수 없어 배포를 중단했습니다.');
+  const chartDir = path.join(DATA_DIR, 'charts');
+  await fs.mkdir(chartDir, { recursive: true });
+  await writeStatus({ state: 'running', message: '20주·30주 최고가를 계산하는 중', total: stocks.length });
+  const histories = await pooled(stocks, async stock => {
+    const daily = await loadHistory(stock);
+    const highs = recentHighs(daily, stock.tradedAt);
+    if (!highs) throw new Error('기간별 고가 누락');
+    await fs.writeFile(path.join(chartDir, `${stock.code}.json`), JSON.stringify({ code: stock.code, daily }), 'utf8');
+    return highs;
+  }, 8);
+  const missing = [];
+  for (const [i, result] of histories.entries()) {
+    if (result.error) {
+      missing.push(stocks[i].code);
+    } else {
+      Object.assign(stocks[i], result);
+    }
+  }
+  console.log(`20/30-week highs: ${stocks.length - missing.length}/${stocks.length} stocks`);
+  if (missing.length) console.warn('Missing history:', missing.slice(0, 10).join(', '));
   const payload = {
     updatedAt: new Date().toISOString(),
     marketDate,
@@ -131,15 +180,6 @@ async function main() {
   };
   await fs.writeFile(`${OUT}.tmp`, JSON.stringify(payload), 'utf8');
   await fs.rename(`${OUT}.tmp`, OUT);
-  const chartDir = path.join(DATA_DIR, 'charts');
-  await fs.mkdir(chartDir, { recursive: true });
-  const chartTargets = stocks.filter(s => s.distanceFromHigh >= -20 && s.marketCap >= 200_000_000_000 && s.volume >= 150_000);
-  await pooled(chartTargets, async stock => {
-    const response = await fetch(`https://fchart.stock.naver.com/sise.nhn?symbol=${stock.code}&timeframe=day&count=300&requestType=0`, { headers: { 'User-Agent': UA, Referer: 'https://finance.naver.com/' } });
-    const xml = await response.text();
-    const daily = [...xml.matchAll(/<item data="([^"]+)"/g)].map(m => { const [date, open, high, low, close, volume] = m[1].split('|').map(Number); return { date: String(date), open, high, low, close, volume }; });
-    await fs.writeFile(path.join(chartDir, `${stock.code}.json`), JSON.stringify({ code: stock.code, daily }), 'utf8');
-  }, 8);
   await writeStatus({ state: 'done', message: `${stocks.length}개 종목 갱신 완료`, completed: stocks.length, total: stocks.length });
   console.log(`${stocks.length} stocks saved to ${OUT}`);
 }
